@@ -25,12 +25,16 @@ Outputs:
 *Roadmap*:
 
 V1
+- API service 
 - Input of unstructured note, with output of classification
+
 
 V2
 - Add input of existing classification
-- Add output of 
-- Not subclassifcation
+- Add output of altenate classifications. No (e.g. no Grocery/4/5/2026)
+
+V3:
+- Add subclassifications
 
 VFuture
 - Run-time System training as system scans note database periodically
