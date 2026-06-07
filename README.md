@@ -1,110 +1,92 @@
 # notes-classification
 
+A local API service that classifies unstructured notes using a locally-hosted LLM. No data leaves the machine.
+
 ## Purpose
 
-Take unstructured notes as input and suggest classifications. Optionally accepts existing classifications to refine suggestions, including subclassifications.
+Take unstructured note text as input and suggest a classification with a confidence score. Optionally accepts an existing list of classifications to match against, with a configurable fallback to open classification when no good match is found.
 
-## Inputs
+## Getting Started
 
-- Unstructured note text
-- *(V2+)* Existing classifications as a list
+**Prerequisites:** Python 3.12+, Ollama running with `qwen2.5:14b` pulled.
 
-## Outputs
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn main:app --reload
+```
 
-- Top-ranked classification with confidence score
-- *(V2+)* Alternate classifications with confidence scores
-- *(V3+)* Subclassifications using `Parent\\Child` notation
+API is now live at `http://localhost:8000`. Interactive docs at `http://localhost:8000/docs`.
+
+---
+
+## API
+
+### `POST /classify`
+
+**Classify freely** — no existing categories, model picks its own label:
+```bash
+curl -X POST http://localhost:8000/classify \
+  -H "Content-Type: application/json" \
+  -d '{"note": "picked up milk and eggs on the way home"}'
+```
+
+**Composite match** *(default when list provided)* — tries to match existing categories, falls back to open classification if confidence is low:
+```bash
+curl -X POST http://localhost:8000/classify \
+  -H "Content-Type: application/json" \
+  -d '{
+    "note": "picked up milk and eggs on the way home",
+    "existing_classifications": ["Work", "Journal", "Grocery", "Learn"]
+  }'
+```
+
+**Strict match** — must pick from existing list, no fallback:
+```bash
+curl -X POST http://localhost:8000/classify \
+  -H "Content-Type: application/json" \
+  -d '{
+    "note": "picked up milk and eggs on the way home",
+    "existing_classifications": ["Work", "Journal", "Grocery", "Learn"],
+    "match_existing": true
+  }'
+```
+
+**Response:**
+```json
+{
+  "classifications": [
+    {"name": "Grocery", "confidence": 0.95}
+  ]
+}
+```
+
+### Request fields
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `note` | string | Yes | Unstructured note text to classify |
+| `existing_classifications` | list of strings | No | Known categories to match against |
+| `match_existing` | boolean | No (default: `false`) | When `true`, constrains output to existing list only. When `false` (default), uses composite mode with open fallback. |
+
+---
+
+## Further Reading
+
+- [Architecture](ARCHITECTURE.md) — system design and classification flow
+- [Design Decisions](DECISIONS.md) — rationale behind key technical choices
 
 ---
 
 ## Roadmap
 
-### V1
-- API service
-- Input: unstructured note
-- Output: single top-ranked classification with confidence score
+### Done
+- Single `/classify` endpoint
+- Open classification (no existing categories)
+- Constrained classification (pick from existing list)
+- Composite mode with confidence-based fallback
 
-### V2
-- Add `existing_classifications` as input
-- Add alternate classifications to output
-- Classification names must be clean, no date-appended strings (e.g. no `Grocery/4/5/2026`)
-
-### V3
-- Add subclassifications using `Parent\\Child` notation
-
-### VFuture
-- Runtime system training as system scans note database periodically
-
-
----
-## API Contract
-
-### V1
-
-**Input**
-```json
-{
-  "note": "This is a note with unstructured data, and potentially carriage returns."
-}
-```
-
-**Output**
-```json
-{
-  "classifications": [
-    {"name": "Work", "confidence": 0.87}
-  ]
-}
-```
-
----
-
-### V2
-
-**Input**
-```json
-{
-  "note": "This is a note with unstructured data, and potentially carriage returns.",
-  "existing_classifications": ["Unclassified", "Journal", "Learn", "Work", "Grocery"]
-}
-```
-
-**Output**
-```json
-{
-  "classifications": [
-    {"name": "Work", "confidence": 0.87},
-    {"name": "Learn", "confidence": 0.61},
-    {"name": "Unclassified", "confidence": 0.34}
-  ]
-}
-```
-
----
-
-### V3
-
-**Input**
-```json
-{
-  "note": "This is a note with unstructured data, and potentially carriage returns.",
-  "existing_classifications": ["Unclassified", "Journal", "Learn", "Work", "Grocery"]
-}
-```
-
-**Output**
-```json
-{
-  "classifications": [
-    {"name": "Work", "confidence": 0.87},
-    {"name": "Work\\Meeting Notes", "confidence": 0.72},
-    {"name": "Learn", "confidence": 0.61},
-    {"name": "Unclassified", "confidence": 0.34}
-  ]
-}
-```
-
-> Note: confidence scores are model-estimated, not statistically calibrated.
-> Subclassifications use backslash notation: `Parent\\Child`.
-> Alternate classifications will not include date-appended or compound strings (e.g. `Grocery/4/5/2026`).
-
+### Planned
+- Subclassifications using `Parent\Child` notation
+- Alternate classifications (multiple ranked results)
+- Periodic retraining as the note database grows
